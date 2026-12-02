@@ -22,7 +22,7 @@ set, about 6.5 hours long, all week.
 
 | When | What happens |
 |---|---|
-| **Wed 03:00** | `radio-station-bake.timer`: sync music + `catalog.json` from S3, plan the set for Friday, fetch only the mp4s it plays, encode every VOD at 1080p60 (~10–16 h), validate, publish to S3, hand it to the station job |
+| **Wed 03:00** | `radio-station-bake.timer`: sync music + `catalog.json` from S3, plan the set for Friday, fetch only the mp4s it plays, encode every VOD at 1440p60 (~18–28 h), validate, publish to S3, hand it to the station job |
 | **hourly** | `radio-station.timer`: upload VODs (unlisted), check YouTube's processing, swap, delete, health-check, alert |
 | **Thu 18:00** | Telegram alert if the new set isn't fully uploaded and processed |
 | **Fri 06:00** | **Swap**: the new VODs are appended to the playlist in order, then last week's are removed. Not ready? Last week's set keeps playing and the swap happens as soon as it is |
@@ -325,6 +325,9 @@ Things this station learned the hard way, and the design they left behind:
   still returned half the new set. The health check waits 30 minutes after a swap.
 - **A set is big.** Uncapped CRF 18 put one 1080p60 render at 39 Mbps; two weeks of that
   doesn't fit on the box. Hence the 20 Mbps peak cap (YouTube re-encodes to far less).
+- **YouTube starves 1080p.** A 1080p60 upload at 18 Mbps came back as 5 Mbps AV1/6 Mbps
+  H.264, and the particle renders turned to mush. The same clip upscaled to 1440p got
+  VP9 at 11–14 Mbps and kept its detail, so the bake upscales the 1080p catalog to 1440p.
 - **No 301s, ever.** Browsers cache 301s forever; the redirect is a 302.
 
 ## 📚 More docs

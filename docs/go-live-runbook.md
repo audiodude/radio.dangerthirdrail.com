@@ -50,7 +50,7 @@ The S3 music library mirrors songs.travisbriggs.com: run
 | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN` | OAuth client + refresh token with `youtube.force-ssl` (`scripts/youtube_oauth.py` mints one) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Alert bot and chat |
 | `MUSIC_DIR`, `CATALOG_DIR` | `/data/music`, `/data/catalog` |
-| `BAKE_RES` | `1920x1080` (or unset) |
+| `BAKE_RES` | `2560x1440` (or unset): an upscale of the 1080p catalog, so YouTube serves the VP9 1440p tier |
 | Optional | `STATION_DIR` (`/data/station`), `STATION_BLURB_FILE` (`/etc/radio-blurb.txt`), `STATION_THUMBNAIL` (`/etc/radio-thumbnail.jpg`), `STATION_PLAYLIST_TITLE`, `BAKE_MIN_FREE_GB` (70), `BAKE_PRESET`/`BAKE_CRF`/`BAKE_MAXRATE`/`BAKE_BUFSIZE` |
 
 `/etc/radio-blurb.txt` opens every VOD description and is the playlist's
@@ -60,7 +60,7 @@ keep YouTube's auto thumbnail.
 
 ## Launch (first set)
 
-1. Bake a launch set that swaps in as soon as it's processed (~10–16 h of
+1. Bake a launch set that swaps in as soon as it's processed (~18–28 h of
    encoding; it runs under systemd, so it survives SSH disconnects):
 
        sudo systemd-run --unit=radio-station-bake-now -p EnvironmentFile=/etc/radio.env \

@@ -53,7 +53,7 @@ def _run(cmd):
 def assemble_vod(vod: dict, fps: int, res: str, out_path: str, work: str):
     w, h = res.split("x")
 
-    # --- video: trim + scale every segment (720p idents mix with 1080p pieces) ---
+    # --- video: trim + scale every segment (720p idents mix with 1080p pieces; the set may be 1440p) ---
     ass = os.path.join(work, "titles.ass")
     write_ass(vod["subtitles"], ass, res)
     inputs, chains = [], []

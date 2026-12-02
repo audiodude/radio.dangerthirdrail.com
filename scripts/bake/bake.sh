@@ -3,7 +3,7 @@
 # validate -> publish, then hand the set to the station job for upload.
 # Usage: bake.sh [--now]   (--now: the launch set, swapped in as soon as it's up)
 # Env: S3_MUSIC_BUCKET, S3_CATALOG_URI, S3_SHOWS_URI, AWS creds, STATION_DIR
-#      (/data/station), MUSIC_DIR, CATALOG_DIR, BAKE_RES (1920x1080),
+#      (/data/station), MUSIC_DIR, CATALOG_DIR, BAKE_RES (2560x1440),
 #      BAKE_FPS (60), STATION_BLURB_FILE (/etc/radio-blurb.txt),
 #      BAKE_MIN_FREE_GB (70); encode knobs in assemble.py.
 set -euo pipefail
@@ -49,10 +49,13 @@ fetch "${IDENTS[@]}"
 
 mkdir -p "$SET_DIR"
 PLAN="$SET_DIR/plan.json"
-echo "[bake] planning (res=${BAKE_RES:-1920x1080})"
+# 1440p from 1080p pieces is an upscale on purpose: YouTube gives 1440p uploads
+# VP9 at ~11-14 Mbps where a 1080p upload gets ~4-6 Mbps, and the dense
+# particle renders smear to mush at the latter.
+echo "[bake] planning (res=${BAKE_RES:-2560x1440})"
 python3 "$HERE/plan.py" --catalog "$CATALOG_DIR/catalog.json" --library-dir "$MUSIC_DIR" \
     --seed "$SEED" --swap-at "$SWAP_AT" --fps "${BAKE_FPS:-60}" \
-    --resolution "${BAKE_RES:-1920x1080}" \
+    --resolution "${BAKE_RES:-2560x1440}" \
     --blurb-file "${STATION_BLURB_FILE:-/etc/radio-blurb.txt}" --out "$PLAN.new"
 # A re-run resumes a crashed bake (assemble skips finished VODs), but only if
 # the VODs are unchanged; new songs or pieces since then invalidate every one.

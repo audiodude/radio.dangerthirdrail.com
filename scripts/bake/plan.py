@@ -466,7 +466,7 @@ def main():
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--swap-at", required=True, help="ISO 8601 time the set goes on air")
     ap.add_argument("--fps", type=int, default=60)
-    ap.add_argument("--resolution", default="1920x1080")
+    ap.add_argument("--resolution", default="2560x1440")
     ap.add_argument("--blurb-file", default="", help="text opening every VOD description")
     ap.add_argument("--denylist", default=DENYLIST)
     ap.add_argument("--weights", default=WEIGHTS, help="piece marble-bag weights")
