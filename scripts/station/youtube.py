@@ -229,6 +229,20 @@ class YouTube:
         if status >= 400:
             raise _error(status, data)
 
+    # --- the station broadcast ---
+
+    def live_station_id(self):
+        """Video ID of the channel's live YouTube Station, or None. A station is
+        a live broadcast with no bound ingest stream; the newest wins."""
+        r = self._api("GET", "liveBroadcasts", {
+            "part": "snippet,status,contentDetails", "broadcastStatus": "active",
+            "broadcastType": "all", "maxResults": 50})
+        live = [b for b in r.get("items", [])
+                if b.get("status", {}).get("lifeCycleStatus") == "live"
+                and not b.get("contentDetails", {}).get("boundStreamId")]
+        live.sort(key=lambda b: b.get("snippet", {}).get("actualStartTime", ""), reverse=True)
+        return live[0]["id"] if live else None
+
     # --- playlists ---
 
     def create_playlist(self, title, description, privacy="public"):

@@ -40,6 +40,7 @@ class FakeYouTube:
         self.page_size = 3
         self.list_lag = False           # listings omit the newest item (YouTube's read lag)
         self.thumbnails = {}            # video id -> (content type, bytes)
+        self.broadcasts = []            # liveBroadcasts resources (status, snippet, contentDetails)
         self._n = 0
 
     def _id(self, prefix):
@@ -61,6 +62,11 @@ class FakeYouTube:
 
     def add_item(self, pid, vid):
         self.items.append({"id": self._id("item"), "playlistId": pid, "videoId": vid})
+
+    def add_broadcast(self, vid, life="live", stream=None, started="2026-11-06T22:42:00Z"):
+        self.broadcasts.append({"id": vid, "snippet": {"actualStartTime": started},
+                                "status": {"lifeCycleStatus": life},
+                                "contentDetails": {"boundStreamId": stream} if stream else {}})
 
     # --- transport ---
     def __call__(self, method, url, headers, body=None):
@@ -166,6 +172,12 @@ class FakeYouTube:
             return _err(404, "videoNotFound")
         del self.videos[q["id"]]
         return _resp(204)
+
+    def _get_liveBroadcasts(self, q, headers, doc):
+        assert q["broadcastStatus"] == "active"
+        return _resp(200, {"items": [b for b in self.broadcasts
+                                     if b["status"]["lifeCycleStatus"] == "live"]})
+
 
     def _post_playlists(self, q, headers, doc):
         pid = self._id("PL")

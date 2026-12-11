@@ -14,7 +14,8 @@ three songs over GPU-rendered [vxstory](https://github.com/audiodude/vxstory) pi
 and on Friday morning swaps them into the station's playlist. The station loops that
 set, about 6.5 hours long, all week.
 
-**One URL, forever.** `radio.dangerthirdrail.com` is a fixed 302 to the station.
+**One URL, forever.** `radio.dangerthirdrail.com` is a 302 to the station's live video,
+repointed automatically by the hourly job whenever the station's video ID changes.
 
 ---
 
@@ -23,7 +24,7 @@ set, about 6.5 hours long, all week.
 | When | What happens |
 |---|---|
 | **Wed 03:00** | `radio-station-bake.timer`: sync music + `catalog.json` from S3, plan the set for Friday, fetch only the mp4s it plays, encode every VOD at 1440p60 (~18–28 h), validate, publish to S3, hand it to the station job |
-| **hourly** | `radio-station.timer`: upload VODs (unlisted), check YouTube's processing, swap, delete, health-check, alert |
+| **hourly** | `radio-station.timer`: upload VODs (unlisted), check YouTube's processing, swap, delete, health-check, repoint the domain's redirect, alert |
 | **Thu 18:00** | Telegram alert if the new set isn't fully uploaded and processed |
 | **Fri 06:00** | **Swap**: the new VODs are appended to the playlist in order, then last week's are removed. Not ready? Last week's set keeps playing and the swap happens as soon as it is |
 | **Sat** | Last week's videos are deleted |
@@ -273,11 +274,17 @@ lives in `/data/station/state.json` (atomic writes, `flock`).
 - **Swap**: append the new set in order, then remove the old items, so the playlist is
   never empty. A swap interrupted halfway finishes on the next run; a playlist found out
   of order is left alone and alerted.
+- **Redirect**: each run finds the station's live video (the channel's active broadcast
+  with no bound ingest stream, via `liveBroadcasts.list`) and, when its ID differs from
+  the last one set, rewrites the `radio.dangerthirdrail.com` bucket's 302 to
+  `watch?v=<id>` and invalidates CloudFront (`RADIO_BUCKET`, `RADIO_CF_DISTRIBUTION_ID`
+  override the defaults). No live station leaves the redirect as is.
 - **Quota**: a swap is ~6,700 of the 10,000 daily units and deleting a set ~3,350, hence
   Friday + Saturday. `quotaExceeded` pauses everything until Pacific midnight.
 - **Alerts** (Telegram, each once per incident): bake failure, not ready Thursday evening,
   swap overdue, upload cap, quota, repeated upload/processing failure, health check
-  failed/recovered, unexpected errors, and one message per swap.
+  failed/recovered, redirect update failed, unexpected errors, one message per swap,
+  and one per redirect change.
 
 ## 🛠️ Operating it
 

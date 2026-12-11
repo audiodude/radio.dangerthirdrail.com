@@ -296,6 +296,60 @@ def test_s3_prune_failure_alerts_but_the_swap_stands(world):
     assert not (world.dir / "set-20261030").exists()
 
 
+# --- the domain redirect ---
+
+def redirect_target(world):
+    (rule,) = world.website["RoutingRules"]
+    return rule["Redirect"]
+
+
+def test_redirect_follows_the_station_video_id(world):
+    world.fake.add_broadcast("old-daily", stream="S1")            # a stream-bound broadcast isn't the station
+    world.fake.add_broadcast("stationA", started="2026-11-06T22:42:00Z")
+    assert world.run() == 0
+    assert redirect_target(world) == {"HostName": "www.youtube.com", "HttpRedirectCode": "302",
+                                      "Protocol": "https", "ReplaceKeyWith": "watch?v=stationA"}
+    assert world.website["IndexDocument"] == {"Suffix": "index.html"}
+    assert world.invalidations == 1
+    assert len(msgs_with(world, "radio.test now redirects to https://www.youtube.com/watch?v=stationA")) == 1
+
+    world.clock.advance(hours=1)
+    assert world.run() == 0
+    assert world.invalidations == 1                               # unchanged ID: no AWS calls
+
+    world.fake.add_broadcast("stationB", started="2026-11-20T10:00:00Z")   # restarted station
+    world.fake.broadcasts[1]["status"]["lifeCycleStatus"] = "complete"
+    world.clock.advance(hours=1)
+    assert world.run() == 0
+    assert redirect_target(world)["ReplaceKeyWith"] == "watch?v=stationB"
+    assert world.invalidations == 2
+    assert world.state()["redirect_video_id"] == "stationB"
+
+
+def test_redirect_left_alone_while_no_station_is_live(world):
+    world.fake.add_broadcast("ended", life="complete")
+    assert world.run() == 0
+    assert world.website is None and world.invalidations == 0
+    assert not msgs_with(world, "redirects")
+
+
+def test_redirect_failure_alerts_once_and_retries_next_run(world):
+    world.fake.add_broadcast("stationA")
+    world.redirect_fail = True
+    assert world.run() == 0
+    world.clock.advance(hours=1)
+    assert world.run() == 0
+    assert len(msgs_with(world, "pointing radio.test at station video stationA failed")) == 1
+    assert world.invalidations == 0 and world.state()["redirect_video_id"] is None
+
+    world.redirect_fail = False
+    world.clock.advance(hours=1)
+    assert world.run() == 0
+    assert redirect_target(world)["ReplaceKeyWith"] == "watch?v=stationA"
+    assert world.invalidations == 1
+    assert not any(k.startswith("redirect:") for k in world.state()["alerts"])
+
+
 # --- alerts ---
 
 def test_not_ready_thursday_evening_then_overdue_at_swap_time(world):

@@ -45,7 +45,7 @@ class World:
         self.cfg = station.Config(
             station_dir=str(self.dir), state_path=str(self.dir / "state.json"),
             blurb_file=str(blurb), playlist_title="Test Station", s3_uri="s3://bucket/shows",
-            thumbnail=str(self.thumb))
+            thumbnail=str(self.thumb), redirect_bucket="radio.test", redirect_distribution="CF1")
         self.fake = FakeYouTube()
         self.yt = youtube.YouTube("cid", "secret", "refresh", transport=self.fake,
                                   chunk_size=CHUNK, clock=lambda: 0.0)
@@ -54,6 +54,9 @@ class World:
         self.cmds = []
         self.s3 = set()               # prefixes "present" in the fake bucket
         self.s3_fail = False
+        self.website = None           # the redirect bucket's website configuration
+        self.invalidations = 0
+        self.redirect_fail = False
 
     # --- collaborators ---
     def notify(self, text):
@@ -70,6 +73,16 @@ class World:
                 return 1, "", "AccessDenied"
             m = re.fullmatch(r"s3://bucket/shows/(.+)/", args[4])
             self.s3.discard(m.group(1))
+            return 0, "", ""
+        if args[:3] == ["aws", "s3api", "put-bucket-website"]:
+            assert args[3:6] == ["--bucket", "radio.test", "--website-configuration"]
+            if self.redirect_fail:
+                return 1, "", "AccessDenied"
+            self.website = json.loads(args[6])
+            return 0, "", ""
+        if args[:3] == ["aws", "cloudfront", "create-invalidation"]:
+            assert args[3:] == ["--distribution-id", "CF1", "--paths", "/*"]
+            self.invalidations += 1
             return 0, "", ""
         raise AssertionError(f"unexpected command {args}")
 

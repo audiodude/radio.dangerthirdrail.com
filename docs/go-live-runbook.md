@@ -74,8 +74,10 @@ keep YouTube's auto thumbnail.
        sudo systemctl enable --now radio-station.timer radio-station-bake.timer
 
 3. **Manual, in YouTube Studio:** start the station on that playlist.
-4. Point the domain at the station (one fixed 302; `<path>` is the station's
-   URL path on www.youtube.com, e.g. `watch?v=ID`):
+4. The next hourly `station.py run` points the domain at the live station (a 302 to
+   `watch?v=<id>` + CloudFront invalidation) and posts the new URL on Telegram. It
+   follows the station automatically if it's ever restarted under a new video ID. To
+   set it by hand (`<path>` is e.g. `watch?v=ID`):
 
        aws s3api put-bucket-website --bucket radio.dangerthirdrail.com --website-configuration \
          '{"IndexDocument":{"Suffix":"index.html"},"RoutingRules":[{"Redirect":{"HostName":"www.youtube.com","HttpRedirectCode":"302","Protocol":"https","ReplaceKeyWith":"<path>"}}]}'

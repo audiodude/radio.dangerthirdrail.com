@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """YouTube Station job: picks the weekly target, registers baked sets, and (hourly)
 uploads them, waits for processing, swaps them into the station playlist, deletes
-retired sets, checks health, and alerts. See
+retired sets, checks health, points radio.dangerthirdrail.com at the live station,
+and alerts. See
 docs/superpowers/specs/2026-11-05-youtube-station-design.md.
 
     station.py target [--now]   -> "SEED SWAP_AT" on stdout, or nothing to skip
@@ -106,6 +107,8 @@ class Config:
     playlist_title: str
     s3_uri: str
     thumbnail: str = ""
+    redirect_bucket: str = ""          # S3 website bucket for the domain; "" = no redirect
+    redirect_distribution: str = ""    # CloudFront distribution in front of it
 
     @classmethod
     def from_env(cls):
@@ -117,6 +120,8 @@ class Config:
             playlist_title=os.environ.get("STATION_PLAYLIST_TITLE") or DEFAULT_TITLE,
             s3_uri=(os.environ.get("S3_SHOWS_URI") or "").rstrip("/"),
             thumbnail=os.environ.get("STATION_THUMBNAIL") or "/etc/radio-thumbnail.jpg",
+            redirect_bucket=os.environ.get("RADIO_BUCKET") or "radio.dangerthirdrail.com",
+            redirect_distribution=os.environ.get("RADIO_CF_DISTRIBUTION_ID") or "E24RTA588S2VSH",
         )
 
 
@@ -124,7 +129,7 @@ class Config:
 
 def empty_state():
     return {"playlist_id": None, "sets": {}, "upload_until": None, "quota_until": None,
-            "alerts": {}, "last_health": None}
+            "alerts": {}, "last_health": None, "redirect_video_id": None}
 
 
 class StateFile:
@@ -291,6 +296,7 @@ class Station:
             self.readiness_alerts()
             self.retire_old_sets()
             self.health_check()
+            self.redirect()
             self.upload()
         except QuotaStop as e:
             now = self.now()
@@ -539,7 +545,35 @@ class Station:
                 del self.state["alerts"]["health"]
         self.save()
 
-    # 7. uploads (last: the slow part, after the time-sensitive steps)
+    # 7. the domain's 302 follows the station's current video ID
+    def redirect(self):
+        bucket = self.cfg.redirect_bucket
+        if not bucket:
+            return
+        vid = self._api(self.yt.live_station_id)
+        if not vid or vid == self.state.get("redirect_video_id"):
+            return
+        website = json.dumps({"IndexDocument": {"Suffix": "index.html"}, "RoutingRules": [
+            {"Redirect": {"HostName": "www.youtube.com", "HttpRedirectCode": "302",
+                          "Protocol": "https", "ReplaceKeyWith": f"watch?v={vid}"}}]})
+        steps = [["aws", "s3api", "put-bucket-website", "--bucket", bucket,
+                  "--website-configuration", website]]
+        if self.cfg.redirect_distribution:
+            steps.append(["aws", "cloudfront", "create-invalidation",
+                          "--distribution-id", self.cfg.redirect_distribution, "--paths", "/*"])
+        for args in steps:
+            rc, _, err = self.cmd(args)
+            if rc != 0:
+                self.alert_once(f"redirect:{vid}", f"pointing {bucket} at station video {vid} "
+                                f"failed ({args[1]} {args[2]}): {err.strip()[:200]}")
+                return
+        for k in [k for k in self.state["alerts"] if k.startswith("redirect:")]:
+            del self.state["alerts"][k]
+        self.state["redirect_video_id"] = vid
+        self.save()
+        self.say(f"{bucket} now redirects to https://www.youtube.com/watch?v={vid}")
+
+    # 8. uploads (last: the slow part, after the time-sensitive steps)
     def upload(self):
         seed, s = find_set(self.state, "pending")
         if not s:
@@ -634,7 +668,7 @@ def cmd_run(cfg, yt, now=now_pt, notify=send_telegram, cmd=run_cmd):
 
 def status_text(state):
     lines = [f"playlist: {state.get('playlist_id') or '(none yet)'}"]
-    for key in ("quota_until", "upload_until", "last_health"):
+    for key in ("redirect_video_id", "quota_until", "upload_until", "last_health"):
         if state.get(key):
             lines.append(f"{key}: {state[key]}")
     for seed, s in sorted(state["sets"].items()):
