@@ -44,7 +44,8 @@ def _loud_ident(fx):
     subprocess.run(["ffmpeg", "-y", "-v", "error",
                     "-f", "lavfi", "-i", "color=c=yellow:s=640x360:r=30:d=3",
                     "-f", "lavfi", "-i", "sine=f=1500:d=3:sample_rate=48000",
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "pcm_s24le",
+                    # not pcm_s24le: ffmpeg 6.1 reads its own 24-bit MP4 back as 32-bit noise
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le",
                     "-shortest", str(ident)], check=True)
     return [{"src": str(ident), "dur": plan.ffprobe_duration(str(ident)), "weight": 1.0,
              "audio": plan.ffprobe_has_audio(str(ident))}]
