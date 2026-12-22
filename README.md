@@ -367,83 +367,8 @@ the station cutover; it lives in git history.
 </details>
 
 Before vxstory, this station was a **Godot Galton board** (a bean machine raining balls
-into a bell curve, with live chat reactions) streamed 24/7 from Railway. Its code is still
-here; its Railway `galton-stream` service and volume were deleted on 2026-10-18.
+into a bell curve, with live chat reactions) streamed 24/7 from Railway. Between the two
+came a raw-pipe video player (`scripts/playout/`), the pre-bake prototype. The Railway
+`galton-stream` service and volume were deleted on 2026-10-18.
 
-<details>
-<summary>🎲 Galton board simulator (Godot 4.4+)</summary>
-
-Balls spawn from a funnel, bounce through 12 rows of pegs between concave walls, and
-collect in bins that blend the colors of every ball they catch (2–3 random colors per
-round). A histogram overlay tracks the curve, pegs flash when touched, and the board
-resets after 472–512 balls.
-
-```bash
-godot --path . --main-scene main.tscn   # ESC quits
-```
-
-**Chat IPC.** A Python chat service writes a JSON array of events to `/tmp/chat_events.json`
-(`CHAT_EVENTS_FILE`) atomically (write `.tmp`, rename); Godot reads and deletes it every
-second.
-
-```json
-[
-  {"type": "join", "name": "UserName", "time": 1712345678.9},
-  {"type": "message", "name": "UserName", "text": "hello!", "time": 1712345678.9},
-  {"type": "gift", "name": "UserName", "amount": "$10", "time": 1712345678.9}
-]
-```
-
-```bash
-python3 scripts/mock_youtube.py [--joins-only|--gifts-only] [--interval 3] [--burst 5]
-YOUTUBE_API_KEY=... YOUTUBE_VIDEO_ID=... python3 scripts/chat_poller.py
-```
-
-**Music.** `start.sh` synced MP3s from `S3_MUSIC_BUCKET` to `/data/mp3`;
-`scripts/music_player.py` decoded a shuffled loop to raw PCM in `/tmp/audio_pipe` for
-FFmpeg and wrote the title to `/tmp/current_song.txt`, which `scripts/song_display.gd`
-showed as "♪ Song Title" (full opacity 5 s, fading to 0.4 over 10 s).
-
-**Container.**
-
-```bash
-docker build -t galton-stream .
-docker run -e YOUTUBE_STREAM_KEY=... -e S3_MUSIC_BUCKET=s3://bucket/path/ \
-           -e AWS_ACCESS_KEY_ID=... -e AWS_SECRET_ACCESS_KEY=... galton-stream
-```
-
-Godot ran headless under Xvfb, captured by FFmpeg at 720p30 with audio.
-
-**Recovery escalation.** The old monitor polled galton-stream's `/health` every 120 s:
-1 fail → fallback image stream, 5 → container restart, 6 → Railway redeploy, 7 → alert.
-
-</details>
-
-<details>
-<summary>🎞️ Raw-pipe video player (scripts/playout/), the pre-bake prototype</summary>
-
-The first vxstory playout mirrored the music architecture: `video_player.py` decoded
-catalog pieces to raw frames in `/tmp/video_pipe`, and `playout.sh` ran a master ffmpeg
-muxing video pipe + audio pipe + a `drawtext` song title to FLV (a file, or RTMP when
-`YOUTUBE_STREAM_KEY` is set).
-
-Its key idea was the **pacer**: one wall-clock thread owns every write to the video pipe,
-emitting the latest decoded frame at a 60 fps ceiling from an always-full slot, so the
-master ffmpeg never starves (the fix for "stream dies after ~30 s"). Cuts happened at the
-first song boundary after `DWELL_SEC`, through a random ident.
-
-```bash
-DWELL_SEC=900 CATALOG_DIR=./catalog OUTPUT=./playout_test.mp4 scripts/playout/run_local.sh
-```
-
-| Variable | Default | Description |
-|---|---|---|
-| `CATALOG_DIR` | `./catalog` | Dir containing mp4s + `catalog.json` |
-| `VIDEO_PIPE` / `AUDIO_PIPE` | `/tmp/video_pipe` / `/tmp/audio_pipe` | Named pipes into the master ffmpeg |
-| `SONG_FILE` | `/tmp/current_song.txt` | Song-boundary detection + drawtext overlay |
-| `DWELL_SEC` | `900` | Minimum piece play time before a boundary can cut it |
-| `OUTPUT` | `./playout_test.flv` | File path, or RTMP URL (auto when `YOUTUBE_STREAM_KEY` set) |
-
-Start pipe writers first and the master ffmpeg last: pipe opens block until both ends exist.
-
-</details>
+The code for all three eras lives in git history; `d3fa968` is the last commit that has it.

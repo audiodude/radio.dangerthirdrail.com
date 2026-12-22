@@ -3,39 +3,15 @@
 (Migrated from vxstory/TODO.md 2026-06-09 and expanded; this is the single roadmap
 for the radio + vxstory system. vxstory repo: https://github.com/audiodude/vxstory)
 
-## Known seams (open edges of the playout architecture, 2026-06-10)
+## Known seams
 
-The local end-to-end tests work; these are the boundaries that will need attention
-as the system goes to production, in the order they'll likely bite:
-
-1. **Catalog freshness/distribution** — playout reads a local dir; the Railway
-   service needs the music-style "sync from S3 at window open" plus a policy for
-   picking up nightly catalog additions (full re-sync per day is probably enough;
-   manifest-uploaded-last already guarantees consistency mid-sync).
-2. **Scheduling intelligence lives nowhere** — shuffle-with-no-repeat in
-   `video_player.py` is the entire brain. Mood/time-of-day curation, ident variety,
-   and "don't repeat within N hours" all want manifest fields (tags) + selection
-   logic in the video player. Design the manifest fields before the 50-piece
-   catalog render so pieces are born tagged.
-3. **Cut latency** (~5–6 s after the audible song change) — cost of 1 Hz file-watch
-   as the boundary signal. Acceptable now. If it grates: music_player knows track
-   durations, so it could write a *predicted* boundary timestamp; video_player
-   could then cut frame-exact (or even pre-roll the ident).
-4. **Render economics** — xvfb renders run ~3× realtime (vs ~1.5× on the live X
+1. **Scheduling intelligence** — the bake's marble bags handle variety and weights,
+   but mood/time-of-day curation still wants manifest fields (tags) + selection
+   logic in `scripts/bake/plan.py`.
+2. **Render economics** — xvfb renders run ~3× realtime (vs ~1.5× on the live X
    display; root cause unexamined — readback stalls?). 50×20 min ≈ 50 GPU-hours
    per full catalog. Feeds the cloud-rendering item below; also worth one session
    profiling WHY xvfb is slower.
-
-### ~~Video pacer thread (playout)~~ — DONE 2026-06-16
-Implemented in video_player.py: a wall-clock-capped pacer thread owns all pipe
-writes from a latest-frame slot; decoders feed the slot under -re. Backpressure
-sets the floor (slot never empty → ffmpeg never starves → output never drops
-below realtime, fixing the buffer drain), wall-clock sleep sets the ceiling.
-Subsumes the held-frame bridge. Also fixed a 5s decoder-teardown lag (ffmpeg
-under -re ignores SIGTERM ~5s; now SIGKILL) that was pushing every boundary cut
-5s late. Verified: realtime-drain consumer pulls a flat 60fps across transitions
-(1560 frames / 26.000s), cuts fire on the song boundary, frames stay aligned.
-NOT YET tested on a real YouTube broadcast (next playout session).
 
 ## Infrastructure
 
@@ -45,11 +21,6 @@ pricing). The render helpers in `scripts/render/` are the seam: they already tak
 vxstory checkout + preset + seed and emit mp4s + manifest entries, so "the cloud
 version" is the same scripts on a rented box + S3 upload. Needs: image with Godot
 4.6 + Xvfb + NVIDIA driver, cost math vs. nightly 3080 Ti batches.
-
-### Railway playout service
-Promote the local playout test rig into a `radio-playout` Railway service alongside
-galton-stream: ffmpeg muxing the S3 video catalog (video pipe) + music (audio pipe),
-song-boundary transitions, title overlay. Then decide Galton's place in the rotation.
 
 ## Content (vxstory)
 

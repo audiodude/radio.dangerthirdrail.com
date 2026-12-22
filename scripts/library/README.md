@@ -89,31 +89,18 @@ uploads lacks the `library-process` marker, and the next
 - `trim.py` writes new files into `<workdir>/trimmed/`. Non-offenders are not copied there.
 - `sync_up.sh` uploads **only** files present in `trimmed/`, touching only the changed tracks.
 - `sync_up.sh` is intentionally kept separate so a human can inspect trimmed files before any S3 write happens.
-- The legacy Railway player (`start.sh`) re-syncs its volume cache (`/data/mp3`) from S3 on every start (incremental, with `--delete`), so it picks up new and re-normalized files after a restart.
 
 ## Env requirements
 
-All four scripts require AWS credentials and the bucket path. Source the helper before running:
+The sync scripts require AWS credentials and the bucket path. Load the box's:
 
 ```bash
-source scripts/library/env.sh
+eval "$(ssh -n radio-playout 'sudo grep -E "^(AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|DEFAULT_REGION)|S3_MUSIC_BUCKET)=" /etc/radio.env' | sed 's/^/export /')"
 ```
-
-Or export manually:
-
-```bash
-export AWS_ACCESS_KEY_ID=...
-export AWS_SECRET_ACCESS_KEY=...
-export AWS_DEFAULT_REGION=...
-export S3_MUSIC_BUCKET=...   # e.g. s3://bucket/prefix/
-```
-
-The `env.sh` helper pulls these from Railway at runtime using `railway variables --json`. It requires the Railway CLI to be linked to this project (`railway link`).
 
 ## Quick start
 
 ```bash
-source scripts/library/env.sh
 WORK=./library_work
 
 bash scripts/library/sync_down.sh "$WORK"

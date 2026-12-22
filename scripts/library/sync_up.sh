@@ -4,18 +4,16 @@
 # Non-offenders are not touched in S3.
 #
 # !!! PRODUCTION IMPACT !!!
-# After upload, the Railway volume cache (/data/mp3) must be MANUALLY CLEARED
-# before the station picks up the new files. start.sh skips S3 sync when /data/mp3
-# is non-empty — clearing that dir (or the volume) triggers a fresh sync on next deploy.
+# The weekly bake mirrors S3 to the box, so uploads air with the next set.
 #
 # Do NOT run this script until trimmed files have been reviewed.
 #
 # Requires: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION, S3_MUSIC_BUCKET
-# Source env.sh first if needed: source scripts/library/env.sh
+# (see scripts/library/README.md, "Env requirements")
 set -euo pipefail
 
 WORKDIR="${1:?usage: sync_up.sh <workdir>}"
-: "${S3_MUSIC_BUCKET:?S3_MUSIC_BUCKET is not set — source env.sh first}"
+: "${S3_MUSIC_BUCKET:?S3_MUSIC_BUCKET is not set}"
 
 TRIM_DIR="$WORKDIR/trimmed"
 
@@ -44,5 +42,3 @@ done
 
 echo ""
 echo "[sync_up] done — ${#FILES[@]} files uploaded"
-echo ""
-echo "!!! REMINDER: clear /data/mp3 on the Railway volume to force a fresh S3 sync on next deploy !!!"
